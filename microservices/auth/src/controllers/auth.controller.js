@@ -2,6 +2,7 @@ import userModel from "../models/user.model.js";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
 import config from "../config/config.js";
+import { publishToQueue } from "../broker/rabbit.js";
 
 export async function register(req, res) {
   const {
@@ -20,7 +21,7 @@ export async function register(req, res) {
 
   const hashPassword = await bcrypt.hash(password, 10);
 
-  const user = userModel.create({
+  const user = await userModel.create({
     email,
     password: hashPassword,
     fullName: {
@@ -37,6 +38,13 @@ export async function register(req, res) {
     config.JWT_SECRET,
     { expiresIn: "2d" }
   );
+
+  await publishToQueue("user_created", {
+    id: user._id,
+    email: user.email,
+    fullName: user.fullName,
+    role: user.role,
+  });
 
   res.cookie("token", token);
 
@@ -97,6 +105,13 @@ export async function googleAuthCallback(req, res) {
     config.JWT_SECRET,
     { expiresIn: "2d" }
   );
+
+  await publishToQueue("user_created", {
+    id: newUser._id,
+    email: newUser.email,
+    fullName: newUser.fullName,
+    role: newUser.role,
+  });
 
   res.cookie("token", token);
 
